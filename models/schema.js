@@ -1,36 +1,44 @@
-const mongoose = require('mongoose')
+const mongoose = require('mongoose');
 
-//name, domain, role, mx
-const userSchema = mongoose.Schema(
+const userSchema = new mongoose.Schema(
     {
-        email:{
+        email: {
             type: String,
             required: true,
             unique: true,
+            lowercase: true,
+            trim: true,
             index: true
         },
         name: {
-            type: String
+            type: String,
+            trim: true
         },
-        domain:{
+        domain: {
             type: String,
             required: true,
+            lowercase: true,
+            trim: true
         },
-        role:{
-            type: String
+        role: {
+            type: Boolean,
+            default: false
         },
-        mx:{
-            type: Boolean
+        mx: {
+            type: Boolean,
+            default: false
         },
         hash: {
-            type: String
+            type: String,
+            required: true,
+            select: false // Excludes password hash from queries by default
         }
     },
     {
         timestamps: true
     }
-)
+);
 
-const user = mongoose.model("user",userSchema)
+const User = mongoose.model('user', userSchema);
 
-module.exports = user
+module.exports = User;

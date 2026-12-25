@@ -1,33 +1,35 @@
-const bcrypt = require('bcryptjs')
+const bcrypt = require('bcryptjs');
 const User = require('../models/schema');
 
-async function passWordChecker(req,res) {
+async function passWordChecker(req, res) {
+    const { email, pass } = req.body;
 
-        const email = req.body.email
-        const pass = req.body.pass 
-        try{
-        if(!email || !pass && typeof email != 'string' || typeof pass != 'string' ){
-            return res.status(401).json({message: 'email or pass is missing'})
+    try {
+        if (!email || !pass || typeof email !== 'string' || typeof pass !== 'string') {
+            return res.status(400).json({ message: 'Both email and password are required' });
         }
 
-        const user = await User.findOne({email})
-        if(!user){
-            return res.status(401).json({message: 'Invalid email'})
+        // Specifically select '+hash' since schema has 'select: false'
+        const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+hash');
+        if (!user) {
+            return res.status(401).json({ message: 'Invalid email or password' });
         }
 
-        const ok = await bcrypt.compare(pass,user.hash)
-
-        if(!ok){
-            return res.status(401).json({message: 'Invalid pass'})
-        }else{
-            return res.status(200).json({message:'Valid user',info: user})
+        const isMatch = await bcrypt.compare(pass, user.hash);
+        if (!isMatch) {
+            return res.status(401).json({ message: 'Invalid email or password' });
         }
 
+        const userObj = user.toObject();
+        delete userObj.hash;
+
+        return res.status(200).json({
+            message: 'Valid user',
+            user: userObj
+        });
+    } catch (err) {
+        return res.status(500).json({ message: err.message });
     }
-    catch(err){
-        res.status(400).json({message:err})
-    }
-
 }
 
-module.exports = passWordChecker
+module.exports = passWordChecker;
