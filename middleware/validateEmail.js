@@ -32,7 +32,8 @@ async function validateEmail(req, res, next) {
 
     const at = value.lastIndexOf('@');
     const name = value.slice(0, at).toLowerCase();
-    const domain = value.slice(at + 1);
+    const domain = value.slice(at + 1).toLowerCase();
+    const normalizedEmail = `${name}@${domain}`;
     const mxStatus = await checkMX(domain);
     
 
@@ -51,7 +52,7 @@ async function validateEmail(req, res, next) {
     }
 
     req.emailData = { // req. here binds the calculated data to that specific req
-        email,
+        email: normalizedEmail,
         value,
         name,
         domain,

@@ -8,6 +8,19 @@ const validateEmail = require('../middleware/validateEmail');
 const User = require('../models/schema');
 const redis = require('../lib/redis');
 
+function requireAdminKeyIfConfigured(req, res, next) {
+    const adminKey = process.env.ADMIN_API_KEY;
+    if (!adminKey) {
+        return next();
+    }
+
+    if (req.headers['x-api-key'] !== adminKey) {
+        return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    next();
+}
+
 // Register endpoint with rate limiting & email validation
 router.post('/api/register', rateLimiter, validateEmail, registerUser);
 
@@ -19,14 +32,29 @@ router.get('/api/fetch-data', cache, async (req, res) => {
     const email = req.query.email;
 
     try {
-        if (email) {
-            const user = await User.findOne({ email: email.toLowerCase().trim() });
+        if (email !== undefined) {
+            if (typeof email !== 'string' || email.trim().length === 0) {
+                return res.status(400).json({ message: 'Invalid email query parameter' });
+            }
+
+            const normalizedEmail = email.toLowerCase().trim();
+            const user = await User.findOne({ email: normalizedEmail });
             if (!user) {
                 return res.status(404).json({ message: 'User not found' });
             }
             // Cache single user query for 60 seconds
-            await redis.set(`key:${email.toLowerCase().trim()}`, JSON.stringify(user), 'EX', 60);
+            try {
+                await redis.set(`key:${normalizedEmail}`, JSON.stringify(user), 'EX', 60);
+            } catch (cacheErr) {
+                console.error('Cache write error:', cacheErr.message);
+            }
             return res.status(200).json(user);
+        }
+
+        // Guard full-collection listing if ADMIN_API_KEY is configured
+        const adminKey = process.env.ADMIN_API_KEY;
+        if (adminKey && req.headers['x-api-key'] !== adminKey) {
+            return res.status(401).json({ message: 'Unauthorized' });
         }
 
         // Pagination for scalable queries (prevent OOM on large collections)
@@ -49,15 +77,16 @@ router.get('/api/fetch-data', cache, async (req, res) => {
             data: users
         });
     } catch (err) {
-        return res.status(500).json({ message: 'Database error', error: err.message });
+        console.error('Fetch data error:', err);
+        return res.status(500).json({ message: 'Internal server error' });
     }
 });
 
 // Delete user endpoint (also invalidates cache)
-router.delete('/api/delete', async (req, res) => {
+router.delete('/api/delete', requireAdminKeyIfConfigured, async (req, res) => {
     const email = req.query.email;
     try {
-        if (!email) {
+        if (typeof email !== 'string' || email.trim().length === 0) {
             return res.status(400).json({ message: 'Email query parameter is required' });
         }
 
@@ -68,10 +97,16 @@ router.delete('/api/delete', async (req, res) => {
         }
 
         // Invalidate cache immediately
-        await redis.del(`key:${normalizedEmail}`);
+        try {
+            await redis.del(`key:${normalizedEmail}`);
+        } catch (cacheErr) {
+            console.error('Cache delete error:', cacheErr.message);
+        }
+
         return res.status(200).json({ message: 'Deleted successfully' });
     } catch (err) {
-        return res.status(500).json({ error: err.message });
+        console.error('Delete user error:', err);
+        return res.status(500).json({ message: 'Internal server error' });
     }
 });
 

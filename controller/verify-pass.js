@@ -28,7 +28,8 @@ async function passWordChecker(req, res) {
             user: userObj
         });
     } catch (err) {
-        return res.status(500).json({ message: err.message });
+        console.error('Verify password error:', err);
+        return res.status(500).json({ message: 'Internal server error' });
     }
 }
 

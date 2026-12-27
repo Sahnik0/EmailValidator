@@ -41,7 +41,8 @@ async function registerUser(req, res) {
         if (err.code === 11000) {
             return res.status(409).json({ message: 'User already exists with this email' });
         }
-        return res.status(500).json({ message: err.message });
+        console.error('Register error:', err);
+        return res.status(500).json({ message: 'Internal server error' });
     }
 }
 
